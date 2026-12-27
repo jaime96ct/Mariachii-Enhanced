@@ -1,0 +1,64 @@
+--- a/gpu/texture_cache.cpp
++++ b/gpu/texture_cache.cpp
+@@ -2165,12 +2165,13 @@
+         (override_max_age <= 16u) ? 16u : ((override_max_age <= 45u) ? 45u : (dm_emergency ? 90u : 180u));
+     if (vram_bytes_ > hi_budget || (dm_emergency && vram_bytes_ > soft_target && freed_bytes < target_free)) {
+         std::vector<std::pair<uint32_t, uint32_t>> lru;
+-        lru.reserve(entries_.size());
+         for (size_t i = kReservedTextures; i < entries_.size(); ++i) {
+             const auto& e = entries_[i];
+             if (e.gpu_va != 0 &&
+                 ((e.sparse_idx < 0 && e.sparse_vol_idx < 0 && e.last_frame + lru_min_age < cur_frame_) ||
+                  can_evict_sparse_array(e, dense_lru_age))) {
++                // Empty slots persist after scene changes. Reserve only for live entries.
++                if (lru.empty()) lru.reserve(std::min(active_count_, entries_.size()));
+                 lru.push_back({e.last_frame, static_cast<uint32_t>(i)});
+             }
+         }
+--- a/shader/pipeline_cache.cpp
++++ b/shader/pipeline_cache.cpp
+@@ -1062,8 +1062,10 @@
+         ++stage_cnt;
+     }
+ 
+-    std::vector<VkVertexInputBindingDescription> v_bindings;
+-    std::vector<VkVertexInputAttributeDescription> v_attribs;
++    // Each loop below emits at most one element per register.
++    VkVertexInputBindingDescription v_bindings[16];
++    VkVertexInputAttributeDescription v_attribs[32];
++    uint32_t binding_count = 0, attribute_count = 0;
+     if (!dyn_vi && vtx_attrib_regs != nullptr && vb_stride != nullptr) {
+         uint32_t used_s = 0;
+         for (uint32_t a = 0; a < 32u; ++a) {
+@@ -1081,7 +1083,7 @@
+             ad.binding = buf;
+             ad.format = fmt;
+             ad.offset = offset;
+-            v_attribs.push_back(ad);
++            v_attribs[attribute_count++] = ad;
+             used_s |= (1u << buf);
+         }
+         for (uint32_t s = 0; s < 16u; ++s) {
+@@ -1092,17 +1094,17 @@
+                 bd.inputRate = ((vb_instanced_mask & (1u << s)) != 0)
+                                    ? VK_VERTEX_INPUT_RATE_INSTANCE
+                                    : VK_VERTEX_INPUT_RATE_VERTEX;
+-                v_bindings.push_back(bd);
++                v_bindings[binding_count++] = bd;
+             }
+         }
+     }
+ 
+     VkPipelineVertexInputStateCreateInfo vi{};
+     vi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+-    vi.vertexBindingDescriptionCount = static_cast<uint32_t>(v_bindings.size());
+-    vi.pVertexBindingDescriptions = v_bindings.empty() ? nullptr : v_bindings.data();
+-    vi.vertexAttributeDescriptionCount = static_cast<uint32_t>(v_attribs.size());
+-    vi.pVertexAttributeDescriptions = v_attribs.empty() ? nullptr : v_attribs.data();
++    vi.vertexBindingDescriptionCount = binding_count;
++    vi.pVertexBindingDescriptions = binding_count ? v_bindings : nullptr;
++    vi.vertexAttributeDescriptionCount = attribute_count;
++    vi.pVertexAttributeDescriptions = attribute_count ? v_attribs : nullptr;
+ 
+     VkPipelineInputAssemblyStateCreateInfo ia{};
+     ia.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
