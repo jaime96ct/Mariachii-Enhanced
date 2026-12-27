@@ -1,15 +1,38 @@
-# Mariachii Enhanced · diagnóstico experimental 0.1
-Proyecto independiente basado en [Mariachii 01.000.004 de Mihawk](https://github.com/mihawk-99/PS5_Mariachii/releases/tag/01.000.004). GPL-3.0-only. El parche modifica la presentación de estadísticas en tres ficheros. Se mantienen los créditos y las condiciones originales. Este kit no contiene un ejecutable de PS5.
+# Mariachii Enhanced · experimental 0.2
+
+Proyecto independiente basado en [Mariachii Alpha 1.3, 01.000.004 de Mihawk](https://github.com/mihawk-99/PS5_Mariachii/releases/tag/01.000.004). GPL-3.0-only. Se mantienen los créditos y las condiciones de cada componente. Las pruebas de escritorio no validan ni la estabilidad ni los FPS en PS5.
+
+## Cambios comunes a todos los juegos
+
+- El panel completo muestra P99 y el máximo de la última ventana de presentación con muestras, normalmente 30 presentaciones. Se conserva el último máximo hasta recibir otra ventana. Durante el inicio las ventanas son más cortas.
+- La preparación estática de vértices usa espacio local para 16 enlaces y 32 atributos en vez de dos vectores que crecen dinámicamente. Se conservan el orden y los formatos. El coste es hasta 704 bytes de datos en la pila de esa función, según la disposición de Vulkan. La vía dinámica no necesitaba reservas.
+- Al elegir texturas para liberar bajo presión, la lista temporal se reserva al encontrar la primera candidata y toma como referencia las entradas activas. No se toca la edad, el orden ni el presupuesto de expulsión. Los 128 KiB evitados en una prueba de tabla vacía con 16.384 huecos son un caso sintético, no memoria permanente recuperada.
+- No se han modificado los programas de sombreado ni la sincronización de CPU y GPU. La mejora de preparación de vértices afecta a la creación de pipelines gráficos, no acelera por sí sola el compilador de shaders.
+
+## Reproducción del experimento
+
+Usar una copia limpia del repositorio y las herramientas indicadas en el flujo enhanced.yml. El directorio work/enhanced debe estar libre al empezar. Para reutilizar las fuentes incluidas en un artefacto se puede colocar Mariachii-Source.tar.gz en work/ antes de empezar.
+
+```bash
+export JOBS=4
+bash build-enhanced.sh prepare
+(cd work/enhanced && ./tools/prepare-source.sh && ./tools/build-media.sh --prepare && ./tools/build-media.sh --build)
+bash build-enhanced.sh package
+```
+
+La comparación de escritorio usa los fragmentos reales de selección y ordenación con entradas sintéticas y una decisión de elegibilidad dispersa simulada e idéntica en ambas versiones. No reproduce la GPU ni comprueba cuándo el sistema libera físicamente las texturas. Para repetirla en una extracción original, ejecutar python3 /ruta/al/proyecto/compare.py --sanitize.
+
+No sustituir la aplicación original sin una copia. Los paquetes comparten PPSA99021. Respaldar la aplicación y las partidas de todos los perfiles. Las pruebas experimentales pueden provocar cierres. No instalar archivos de fuentes como aplicaciones.
 
 ## Hallazgo y cambio
 La rama de presentación en kernel/ipc_hle.cpp ya calcula el percentil 99 de hasta 300 intervalos entre notificaciones de presentación. La gráfica de ui/perf_overlay.cpp usa 120 muestras, recorta a 100 ms y limita la altura de las barras a 33,33 ms. Por eso un pico corto y uno más largo pueden resultar indistinguibles. El parche transmite el P99 ya calculado desde kernel/ipc_hle_gpu.cpp a PerfFrameSample y lo muestra en el panel completo al llenar la ventana. No cambia la sincronización, la memoria de texturas, los shaders ni la resolución. No mide la latencia del mando ni certifica los FPS visibles del televisor.
 
-Un P99 de 25 ms significa que al menos el 99 % de los intervalos de esa ventana fueron de 25 ms o menos. Menor suele ser mejor a igual objetivo. Puede ocultar tres pausas aisladas en 300 muestras. La ventana se actualiza periódicamente. El máximo y los cierres deben registrarse aparte.
+Un P99 de 25 ms significa que al menos el 99 % de los intervalos de esa ventana fueron de 25 ms o menos. Menor suele ser mejor a igual objetivo. Puede ocultar tres pausas aisladas en 300 muestras. La ventana se actualiza periódicamente. Anotar también los máximos y cierres.
 
 ## Pruebas y compilación
 En Linux x86-64 con Python 3.12, g++, curl, patch, tar y sha256sum ejecutar:
 
-- `bash run.sh test` comprueba la huella del archivo, el inventario, la aplicación del parche, cinco casos del código C++ extraído y las pruebas Python de las herramientas. GitHub Actions ejecuta solo este modo.
+- `bash run.sh test` comprueba la huella del archivo, el inventario, la aplicación del parche, cinco casos del código C++ extraído y las pruebas Python de las herramientas. El flujo Diagnóstico P99 ejecuta este modo con NumPy y Pillow.
 - `bash run.sh base` intenta compilar el original en un directorio nuevo.
 - `bash run.sh p99` hace lo mismo con el parche. Los directorios de trabajo se dejan en work/ y se excluyen de Git.
 
