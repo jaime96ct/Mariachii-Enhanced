@@ -1,0 +1,43 @@
+name: PS5 Enhanced experimental
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/enhanced.yml', 'alloc.diff', 'peak.diff', 'p99.patch', 'build-enhanced.sh']
+permissions:
+  contents: read
+jobs:
+  ps5:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 270
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    env:
+      JOBS: 4
+    steps:
+      - name: Compiladores y dependencias
+        run: |
+          pacman -Syu --noconfirm --needed rsync git curl wget unzip zip cmake meson ninja nasm llvm clang lld compiler-rt libclc spirv-llvm-translator spirv-tools spirv-headers glslang shaderc python python-mako python-yaml python-packaging python-pillow python-numpy python-ply python-setuptools python-jinja ccache zlib libxml2
+          pacman -Q llvm clang glslang shaderc spirv-tools
+          glslangValidator --version
+          glslc --version
+          df -h .
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verificar fuentes, shaders y pruebas diferenciales
+        run: bash build-enhanced.sh prepare
+      - name: Compilar SDK y controlador gráfico
+        run: cd work/enhanced && ./tools/prepare-source.sh
+      - name: Compilar multimedia
+        run: cd work/enhanced && ./tools/build-media.sh --prepare && ./tools/build-media.sh --build
+      - name: Compilar, verificar y empaquetar
+        run: bash build-enhanced.sh package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mariachii-Enhanced-Experimental
+          path: salida/
+          if-no-files-found: error
+          retention-days: 7
