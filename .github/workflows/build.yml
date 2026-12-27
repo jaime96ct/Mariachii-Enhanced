@@ -1,0 +1,60 @@
+name: PS5 base y diagnóstico
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build.yml', 'build-ci.sh', '*.patch']
+permissions:
+  contents: read
+jobs:
+  ps5:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 270
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    env:
+      JOBS: 4
+    steps:
+      - name: Compiladores y dependencias
+        run: |
+          pacman -Syu --noconfirm --needed git curl wget unzip zip cmake meson ninja nasm llvm clang lld compiler-rt libclc spirv-llvm-translator spirv-tools spirv-headers glslang shaderc python python-mako python-yaml python-packaging python-pillow python-numpy python-ply python-setuptools python-jinja ccache zlib libxml2
+          pacman -Q llvm clang glslang shaderc spirv-tools
+          df -h .
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compilar y comprobar la versión original
+        run: |
+          bash run.sh base
+          mkdir -p salida/base
+          cp work/base.*/dist/Mariachii-PS5.zip salida/base/
+          cp work/Mariachii-Source.tar.gz salida/base/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Referencia-01.000.004
+          path: salida/base/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Aplicar diagnóstico y recompilar
+        run: |
+          kit=$PWD
+          mkdir -p salida/p99
+          cd work/base.*
+          patch --fuzz=0 -p1 < "$kit/p99.patch"
+          python3 "$kit/test.py"
+          ./tools/build.sh -j"$JOBS"
+          python3 -B tools/package_homebrew.py --check
+          cp dist/Mariachii-PS5.zip "$kit/salida/p99/"
+          cd "$kit"
+          if cmp -s salida/{base,p99}/Mariachii-PS5.zip; then exit 1; fi
+          cp work/Mariachii-Source.tar.gz p99.patch README.md test.py run.sh LICENSE salida/p99/
+          cd salida/p99
+          sha256sum * > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Diagnostico-P99
+          path: salida/p99/
+          if-no-files-found: error
+          retention-days: 7
