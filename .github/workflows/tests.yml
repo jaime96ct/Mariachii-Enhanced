@@ -10,4 +10,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: bash run.sh test
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/diagnostics"
+          source "$RUNNER_TEMP/diagnostics/bin/activate"
+          python -m pip install numpy==2.2.6 Pillow==11.3.0
+          bash run.sh test
