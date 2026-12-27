@@ -17,6 +17,7 @@ echo "$out"
 tar xzf "$src" --strip-components=1 -C "$out"
 cd "$out"
 sha256sum --quiet -c SOURCE.sha256
+if [[ $mode == test ]]; then python3 "$kit/compare.py" --sanitize; fi
 if [[ $mode != base ]]; then
  patch --fuzz=0 -p1 < "$kit/p99.patch"
  python3 "$kit/test.py"
