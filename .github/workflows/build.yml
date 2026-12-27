@@ -19,8 +19,10 @@ jobs:
     steps:
       - name: Compiladores y dependencias
         run: |
-          pacman -Syu --noconfirm --needed git curl wget unzip zip cmake meson ninja nasm llvm clang lld compiler-rt libclc spirv-llvm-translator spirv-tools spirv-headers glslang shaderc python python-mako python-yaml python-packaging python-pillow python-numpy python-ply python-setuptools python-jinja ccache zlib libxml2
+          pacman -Syu --noconfirm --needed rsync git curl wget unzip zip cmake meson ninja nasm llvm clang lld compiler-rt libclc spirv-llvm-translator spirv-tools spirv-headers glslang shaderc python python-mako python-yaml python-packaging python-pillow python-numpy python-ply python-setuptools python-jinja ccache zlib libxml2
           pacman -Q llvm clang glslang shaderc spirv-tools
+          glslangValidator --version
+          glslc --version
           df -h .
       - uses: actions/checkout@v4
         with:
