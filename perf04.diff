@@ -1,0 +1,63 @@
+--- a/gpu/parallel_recorder_draws.cpp
++++ b/gpu/parallel_recorder_draws.cpp
+@@ -1006,26 +1006,31 @@
+             const uint16_t want_ssbo_mask = static_cast<uint16_t>(dr->vb_in_ssbo_mask & dr->vb_valid_mask);
+             const uint16_t low_mask = (max_s >= kMaxVbStreams) ? 0xFFFFu : static_cast<uint16_t>((1u << max_s) - 1u);
+             VkDeviceSize offs[kMaxVbStreams];
+-            bool changed = (max_s > bound_vb_cnt) || ((bound_vb_ssbo_mask & low_mask) != want_ssbo_mask);
++            // Preserve untouched bindings outside the smallest contiguous update.
++            static_assert(kMaxVbStreams == 16u);
++            uint32_t dirty = (bound_vb_ssbo_mask ^ want_ssbo_mask) & low_mask;
++            dirty |= low_mask & (0xffffu << bound_vb_cnt);
+             for (uint32_t s = 0; s < max_s; ++s) {
+                 if ((dr->vb_valid_mask & (1u << s)) != 0u && dr->host_vb_off[s] == UINT64_MAX - 1ull) {
+                     missing_vb = true;
+                 }
+                 const uint64_t o = (dr->host_vb_off[s] < UINT64_MAX - 1ull) ? dr->host_vb_off[s] : 0ull;
+                 offs[s] = o;
+-                if (o != bound_vb_off[s]) changed = true;
++                dirty |= static_cast<uint32_t>(o != bound_vb_off[s]) << s;
+             }
+-            if (!missing_vb && changed) {
++            if (!missing_vb && dirty != 0u) {
++                const uint32_t first = static_cast<uint32_t>(__builtin_ctz(dirty));
++                const uint32_t end = 32u - static_cast<uint32_t>(__builtin_clz(dirty));
+                 if (want_ssbo_mask == 0u) {
+-                    ctx_->CmdBindVertexBuffers(cb, 0, max_s, vbs_const, offs);
++                    ctx_->CmdBindVertexBuffers(cb, first, end - first, vbs_const + first, offs + first);
+                 } else {
+                     VkBuffer vbs[kMaxVbStreams];
+-                    for (uint32_t s = 0; s < max_s; ++s) {
++                    for (uint32_t s = first; s < end; ++s) {
+                         vbs[s] = ((want_ssbo_mask & (1u << s)) != 0u) ? ssbo_handle : vtx_handle;
+                     }
+-                    ctx_->CmdBindVertexBuffers(cb, 0, max_s, vbs, offs);
++                    ctx_->CmdBindVertexBuffers(cb, first, end - first, vbs + first, offs + first);
+                 }
+-                for (uint32_t s = 0; s < max_s; ++s) bound_vb_off[s] = offs[s];
++                for (uint32_t s = first; s < end; ++s) bound_vb_off[s] = offs[s];
+                 bound_vb_ssbo_mask = static_cast<uint16_t>((bound_vb_ssbo_mask & ~low_mask) | want_ssbo_mask);
+                 if (max_s > bound_vb_cnt) bound_vb_cnt = max_s;
+             }
+--- a/ui/menu_view.cpp
++++ b/ui/menu_view.cpp
+@@ -14,7 +14,7 @@
+ 
+ namespace mariachii::ui {
+ namespace {
+-constexpr char kAppName[] = "Mariachii Enhanced v0.3";
++constexpr char kAppName[] = "Mariachii Enhanced 0.4a";
+ constexpr Color H(uint32_t hex, float alpha = 1) {
+     return Color::Hex(hex, alpha);
+ }
+--- a/ui/perf_overlay.cpp
++++ b/ui/perf_overlay.cpp
+@@ -277,7 +277,7 @@
+     if (full) {
+         hat.Draw(r, 19, 17, 37);
+         Text(r, 61, 32, "Mariachii", 21, p.text, true, left, 101);
+-        Text(r, 171, 34, "Enhanced v0.3", 16.f, p.gold, true, left, 130);
++        Text(r, 171, 34, "Enhanced 0.4a", 16.f, p.gold, true, left, 130);
+ #ifdef MARIACHII_PUBLIC_BUILD
+         constexpr Sprite flourish{388, 337, 76, 28};
+         flourish.Draw(r, 310, 27, 35, p.gold);

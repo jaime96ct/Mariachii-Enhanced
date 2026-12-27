@@ -19,8 +19,9 @@ case ${1:-} in
     sha256sum --quiet -c SOURCE.sha256
     python3 -B tools/build_gpu_shaders.py --check
     python3 "$kit/compare.py"
-    for f in p99.patch alloc.diff peak.diff; do patch --fuzz=0 -p1 < "$kit/$f"; done
+    for f in p99.patch alloc.diff peak.diff perf04.diff; do patch --fuzz=0 -p1 < "$kit/$f"; done
     python3 "$kit/test.py"
+    (cd "$kit" && python3 test03.py && python3 test04.py)
     python3 -B -m unittest discover -s tools -p 'test_*.py'
     ;;
   package)
@@ -31,7 +32,7 @@ case ${1:-} in
     mkdir -p salida/sources
     cp work/enhanced/dist/Mariachii-PS5.zip salida/Mariachii-Enhanced-PS5.zip
     cp work/Mariachii-Source.tar.gz salida/sources/
-    cp p99.patch alloc.diff peak.diff README.md test.py compare.py build-enhanced.sh LICENSE salida/sources/
+    cp p99.patch alloc.diff peak.diff perf04.diff test03.py test04.py README.md test.py compare.py build-enhanced.sh LICENSE salida/sources/
     
     cp .github/workflows/enhanced.yml salida/sources/
     cd salida
