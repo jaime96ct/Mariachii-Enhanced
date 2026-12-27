@@ -57,3 +57,108 @@
          Text(r, end - 10, 123, "16.7 ms", 13, p.good, true, right);
  
          const auto separator = p.muted.WithAlpha(.24f);
+--- a/ui/menu_view.cpp
++++ b/ui/menu_view.cpp
+@@ -14,7 +14,7 @@
+ 
+ namespace mariachii::ui {
+ namespace {
+-constexpr char kAppName[] = "Mariachii";
++constexpr char kAppName[] = "Mariachii Enhanced v0.3";
+ constexpr Color H(uint32_t hex, float alpha = 1) {
+     return Color::Hex(hex, alpha);
+ }
+@@ -437,9 +437,9 @@
+ 
+ void MenuPainter::Header() {
+     Icon(Hat, 143, 71, 81, white);
+-    Text(195, 65, kAppName, 35, ink, true);
++    Text(195, 65, kAppName, 29, ink, true);
+     Icon(GitHub, 208, 109, 24, ink);
+-    Text(226, 109, "by mihawk-99", 18, ink, true);
++    Text(226, 109, "by Jaime96ct  /  Base: Mihawk", 18, ink, true);
+     float lengths[3]{}, total = 0;
+     for (int i = 0; i < 3; ++i) {
+         lengths[i] = r.MeasureText(tabs[i], 23, true);
+--- a/ui/perf_overlay.h
++++ b/ui/perf_overlay.h
+@@ -94,6 +94,8 @@
+     float ema_rec_ms_ = 0.0f;
+     PerfFrameSample last_{};
+     float recent_peak_ms_ = 0.0f;
++    double session_ms_ = 0;
++    uint64_t over50_ = 0;
+     uint64_t sample_count_ = 0;
+     uint64_t last_toast_ns_ = 0;
+     uint64_t shader_active_until_ns_ = 0;
+--- a/ui/perf_overlay.cpp
++++ b/ui/perf_overlay.cpp
+@@ -56,6 +56,8 @@
+     ema_parse_ms_ = ema_vb_ms_ = ema_tex_ms_ = ema_rec_ms_ = 0.0f;
+     last_ = {};
+     recent_peak_ms_ = 0.0f;
++    session_ms_ = 0;
++    over50_ = 0;
+     sample_count_ = 0;
+     shader_active_until_ns_ = 0;
+     recent_shader_compiled_ = 0;
+@@ -86,6 +88,9 @@
+ void PerfOverlay::PushFrameSample(const PerfFrameSample& s) {
+     ScopedPthreadLock lk(&mtx_);
+     last_ = s;
++    // Use raw presentation intervals before graph clamping.
++    if (s.frame_dt_ms > 0) session_ms_ += s.frame_dt_ms;
++    if (s.frame_dt_ms > 50.f) ++over50_;
+     if (s.window_peak_ms > 0.0f) recent_peak_ms_ = s.window_peak_ms;
+     const float dt = std::clamp(s.frame_dt_ms, 1.0f, 100.0f);
+     dt_history_[hist_head_] = dt;
+@@ -272,10 +277,10 @@
+     if (full) {
+         hat.Draw(r, 19, 17, 37);
+         Text(r, 61, 32, "Mariachii", 21, p.text, true, left, 101);
+-        Text(r, 171, 34, MARIACHII_DISPLAY_VERSION, 15.5f, p.gold, true, left, 68);
++        Text(r, 171, 34, "Enhanced v0.3", 16.f, p.gold, true, left, 130);
+ #ifdef MARIACHII_PUBLIC_BUILD
+         constexpr Sprite flourish{388, 337, 76, 28};
+-        flourish.Draw(r, 251, 27, 35, p.gold);
++        flourish.Draw(r, 310, 27, 35, p.gold);
+ #endif
+     }
+     const float cy = full ? 77.f : 32.f;
+@@ -450,10 +455,13 @@
+         }
+ 
+         const float foot = h - 28;
+-        DrawXCredit(r, 60, foot, 15.5f, p.text);
++        std::snprintf(buf, sizeof(buf), "AVG %.1f   >50ms %llu",
++                      session_ms_ > 0 ? 1000.0 * static_cast<double>(sample_count_) / session_ms_ : 0.0,
++                      static_cast<unsigned long long>(over50_));
++        Text(r, 26, foot, buf, 15.f, p.text, true, left, 193);
+         if (hotkey_ < 2) {
+             const float key_end = w - 57 - r.MeasureText("Mode", 14.5f, true);
+-            divider.Draw(r, 214, foot - 4, 88, p.gold);
++            divider.Draw(r, 225, foot - 4, 68, p.gold);
+             Text(r, w - 47, foot, "Mode", 14.5f, p.text, true, right);
+             if (hotkey_) {
+                 Text(r, key_end, foot, "Touchpad", 14.5f, p.gold, true, right, 84);
+--- a/shader/pipeline_cache.cpp
++++ b/shader/pipeline_cache.cpp
+@@ -47,6 +47,18 @@
+     cp.extra_array_slot_count = 0u;
+     cp.binding_array_base.clear();
+     const size_t nb_base = cp.bindings.size() < 128u ? cp.bindings.size() : 128u;
++    // Enhanced 0.3: count before appending to avoid repeated small allocations.
++    size_t ubo_slots = 0, ssbo_slots = 0, tex_slots = 0;
++    for (size_t i = 0; i < cp.bindings.size() && i < 256u; ++i)
++        ubo_slots += cp.bindings[i].type == 0u;
++    for (uint8_t index : cp.resolve_binding_indices) {
++        const auto kind = cp.bindings[index].type;
++        ssbo_slots += kind == 1u;
++        tex_slots += (kind == 2u || kind == 4u || kind == 5u);
++    }
++    cp.ubo_binding_indices.reserve(ubo_slots);
++    cp.ssbo_binding_indices.reserve(ssbo_slots);
++    cp.tex_binding_indices.reserve(tex_slots);
+     uint32_t extra_slots = 0u;
+     for (size_t bi = 0; bi < nb_base; ++bi) {
+         const auto& b = cp.bindings[bi];
