@@ -1,0 +1,53 @@
+--- a/kernel/ipc_hle_gpu.cpp
++++ b/kernel/ipc_hle_gpu.cpp
+@@ -1217,6 +1217,7 @@
+         const bool is_log_boundary = (pres_num <= 10 || (pres_num % 30) == 0);
+         double cur_fdt_ms = 16.67;
+         double cur_p99_ms = 16.67;
++        bool p99_ready = false;
+         double win_max_dt = 0.0;
+         uint32_t win_drops = 0;
+         double avg_dt_ms = 0.0;
+@@ -1224,6 +1225,7 @@
+         pthread_mutex_lock(&pres_stat_mtx_);
+         cur_fdt_ms = pres_last_dt_ms_;
+         cur_p99_ms = pres_cur_p99_ms_;
++        p99_ready = pres_fdt_filled_ >= 300u;
+         cur_qp_ms = pres_last_qp_ms_;
+         if (is_log_boundary) {
+             win_max_dt = pres_win_max_dt_;
+@@ -1267,6 +1269,7 @@
+         if (perf_overlay_ != nullptr) {
+             ui::PerfFrameSample ps{};
+             ps.frame_dt_ms = static_cast<float>(cur_fdt_ms);
++            ps.present_p99_ms = p99_ready ? static_cast<float>(cur_p99_ms) : 0.0f;
+             ps.cpu_total_ms = static_cast<float>(cur_gcpu_ms);
+             ps.parse_ms = static_cast<float>(st.parse_ms);
+             ps.vb_ms = static_cast<float>(last_vb_ms_);
+--- a/ui/perf_overlay.h
++++ b/ui/perf_overlay.h
+@@ -17,6 +17,7 @@
+ 
+ struct PerfFrameSample {
+     float frame_dt_ms = 16.67f;
++    float present_p99_ms = 0.0f;
+     float cpu_total_ms = 0.0f;
+     float parse_ms = 0.0f;
+     float vb_ms = 0.0f;
+--- a/ui/perf_overlay.cpp
++++ b/ui/perf_overlay.cpp
+@@ -362,6 +362,14 @@
+             const auto bar = ms <= 17.5f ? p.bar : ms <= 24.f ? p.amber : p.red;
+             r.DrawRect(x, gy + gh - 5 - height, step - .9f, height, .65f, bar);
+         }
++        // Full overlay only. Use existing presentation statistics, not generated FPS.
++        if (last_.present_p99_ms > 0.0f) {
++            std::snprintf(buf, sizeof(buf), "P99 %.1f ms", last_.present_p99_ms);
++        } else {
++            std::snprintf(buf, sizeof(buf), "P99 --");
++        }
++        r.DrawRect(gx, gy, 162, 22, 4, p.graph);
++        Text(r, gx + 6, 118, buf, 14, p.text);
+         Text(r, end - 10, 123, "16.7 ms", 13, p.good, true, right);
+ 
+         const auto separator = p.muted.WithAlpha(.24f);
