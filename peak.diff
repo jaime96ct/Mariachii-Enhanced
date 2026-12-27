@@ -1,0 +1,59 @@
+--- a/kernel/ipc_hle_gpu.cpp
++++ b/kernel/ipc_hle_gpu.cpp
+@@ -1270,6 +1270,7 @@
+             ui::PerfFrameSample ps{};
+             ps.frame_dt_ms = static_cast<float>(cur_fdt_ms);
+             ps.present_p99_ms = p99_ready ? static_cast<float>(cur_p99_ms) : 0.0f;
++            ps.window_peak_ms = static_cast<float>(win_max_dt);
+             ps.cpu_total_ms = static_cast<float>(cur_gcpu_ms);
+             ps.parse_ms = static_cast<float>(st.parse_ms);
+             ps.vb_ms = static_cast<float>(last_vb_ms_);
+--- a/ui/perf_overlay.h
++++ b/ui/perf_overlay.h
+@@ -18,6 +18,7 @@
+ struct PerfFrameSample {
+     float frame_dt_ms = 16.67f;
+     float present_p99_ms = 0.0f;
++    float window_peak_ms = 0.0f;
+     float cpu_total_ms = 0.0f;
+     float parse_ms = 0.0f;
+     float vb_ms = 0.0f;
+@@ -92,6 +93,7 @@
+     float ema_tex_ms_ = 0.0f;
+     float ema_rec_ms_ = 0.0f;
+     PerfFrameSample last_{};
++    float recent_peak_ms_ = 0.0f;
+     uint64_t sample_count_ = 0;
+     uint64_t last_toast_ns_ = 0;
+     uint64_t shader_active_until_ns_ = 0;
+--- a/ui/perf_overlay.cpp
++++ b/ui/perf_overlay.cpp
+@@ -55,6 +55,7 @@
+     ema_gpu_ms_ = 0.0f;
+     ema_parse_ms_ = ema_vb_ms_ = ema_tex_ms_ = ema_rec_ms_ = 0.0f;
+     last_ = {};
++    recent_peak_ms_ = 0.0f;
+     sample_count_ = 0;
+     shader_active_until_ns_ = 0;
+     recent_shader_compiled_ = 0;
+@@ -85,6 +86,7 @@
+ void PerfOverlay::PushFrameSample(const PerfFrameSample& s) {
+     ScopedPthreadLock lk(&mtx_);
+     last_ = s;
++    if (s.window_peak_ms > 0.0f) recent_peak_ms_ = s.window_peak_ms;
+     const float dt = std::clamp(s.frame_dt_ms, 1.0f, 100.0f);
+     dt_history_[hist_head_] = dt;
+     hist_head_ = (hist_head_ + 1u) % kHistoryLen;
+@@ -369,7 +371,11 @@
+             std::snprintf(buf, sizeof(buf), "P99 --");
+         }
+         r.DrawRect(gx, gy, 162, 22, 4, p.graph);
+-        Text(r, gx + 6, 118, buf, 14, p.text);
++        Text(r, gx + 6, 118, buf, 14, p.text, true, left, 150);
++        if (recent_peak_ms_ > 0.0f) {
++            std::snprintf(buf, sizeof(buf), "Max %.1f ms", recent_peak_ms_);
++            Text(r, gx + 177, 118, buf, 14, p.text, true, left, 155);
++        }
+         Text(r, end - 10, 123, "16.7 ms", 13, p.good, true, right);
+ 
+         const auto separator = p.muted.WithAlpha(.24f);
