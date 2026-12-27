@@ -1,4 +1,4 @@
-# Mariachii Enhanced · experimental 0.2
+# Mariachii Enhanced · experimental 0.3
 
 Proyecto independiente basado en [Mariachii Alpha 1.3, 01.000.004 de Mihawk](https://github.com/mihawk-99/PS5_Mariachii/releases/tag/01.000.004). GPL-3.0-only. Se mantienen los créditos y las condiciones de cada componente. Las pruebas de escritorio no validan ni la estabilidad ni los FPS en PS5.
 
@@ -40,3 +40,9 @@ Para compilar se necesita el [entorno de la versión original](https://github.co
 
 ## Comparación general en PS5 base
 Usar la misma versión de juego, escena, ajustes, salida y mando. Mantener VSync fijo y desactivar generación de fotogramas para medir la base. Separar primera pasada y repetición sin borrar datos. Probar tres veces por escena durante 60 segundos tras 30 segundos de calentamiento. Registrar el indicador cada cinco segundos y anotar tirones, fallos de imagen y sonido o cierres. Comparar un recorrido rápido, una zona con efectos y una transición de carga. Para memoria, repetir transiciones durante 15 minutos y comparar memoria libre al volver al punto inicial. Ninguna mejora se acepta solo porque suba la media de FPS. En la versión original el P99 puede no estar visible. Marcarlo como no disponible.
+
+## Versión 0.3 de Jaime96ct · 27 diciembre 2026
+
+Cambios en peak.diff sobre el código de Mihawk. El menú identifica el proyecto derivado y conserva la atribución original. El panel completo indica Enhanced v0.3. AVG usa la suma de intervalos de presentación desde la configuración del panel, incluidas las cargas. >50ms cuenta los intervalos estrictamente mayores que 50 ms. Para comparar un recorrido, anota el contador al inicio y al final y resta los valores. Mantén iguales la duración y ajustes.
+
+La preparación de pipelines cuenta los enlaces UBO, SSBO y de texturas para reservar espacio antes de añadir índices. Se conserva el orden. El recuento adicional tiene coste. Se puede ejecutar python3 test03.py después de bash build-enhanced.sh prepare para comprobar los índices y la telemetría. En 10.000 casos sintéticos con libstdc++ se observaron 176.542 crecimientos de capacidad antes y 29.440 después en esas tres listas. Esto no predice la ganancia en juego. Falta validar en PS5.
